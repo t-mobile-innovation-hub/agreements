@@ -996,6 +996,19 @@ function setFieldRequired(fieldId, isRequired) {
             return fallback;
         }
 
+        // Reads a flow's reply as JSON. If the reply is not JSON (for example an HTML error page from
+        // the website or the platform gateway), return an error object that says what happened,
+        // instead of throwing "Unexpected token '<' ... is not valid JSON".
+        async function readJsonResponse(response) {
+            const text = await response.text();
+            try {
+                return JSON.parse(text);
+            } catch (e) {
+                console.error('Reply was not JSON. HTTP', response.status, response.url, text.slice(0, 200));
+                return { success: false, error: 'The service sent an unexpected reply (HTTP ' + response.status + '). Please try again, and contact us if it keeps happening.' };
+            }
+        }
+
         function parseURL() {
             const urlParams = new URLSearchParams(window.location.search);
             agreementId = urlParams.get('id');
@@ -1304,6 +1317,9 @@ function setFieldRequired(fieldId, isRequired) {
             document.getElementById('loading').classList.add('show');
 
             try {
+                if (!CONFIG.API_UPLOAD_EXISTING_NDA || /^REPLACE_WITH/.test(CONFIG.API_UPLOAD_EXISTING_NDA)) {
+                    throw new Error('Uploading a signed NDA is not available yet. Please untick the box and accept the agreement terms instead, or contact us.');
+                }
                 const base64Content = await fileToBase64(file);
 
                 const response = await fetch(CONFIG.API_UPLOAD_EXISTING_NDA, {
@@ -1318,7 +1334,7 @@ function setFieldRequired(fieldId, isRequired) {
                     })
                 });
 
-                const data = await response.json();
+                const data = await readJsonResponse(response);
 
                 if (!response.ok || !data.success) {
                     throw new Error(extractErrorMessage(data, 'Failed to upload file'));
@@ -1455,8 +1471,8 @@ function setFieldRequired(fieldId, isRequired) {
                     body: JSON.stringify({ email })
                 });
 
-                const data = await response.json();
-                if (!response.ok) {
+                const data = await readJsonResponse(response);
+                if (!response.ok || data.success === false) {
                     throw new Error(extractErrorMessage(data, 'Failed to send verification code'));
                 }
                 document.getElementById('code-section').style.display = 'block';
@@ -1507,7 +1523,7 @@ function setFieldRequired(fieldId, isRequired) {
                     body: JSON.stringify({ email, code })
                 });
 
-                const data = await response.json();
+                const data = await readJsonResponse(response);
 
                 if (!response.ok || !data.success) {
                     throw new Error(extractErrorMessage(data, 'Invalid or expired code'));
@@ -1549,7 +1565,7 @@ function setFieldRequired(fieldId, isRequired) {
                     })
                 });
 
-                const data = await response.json();
+                const data = await readJsonResponse(response);
 
                 if (data.hasExisting) {
                     const notice = document.getElementById('existing-agreement-notice');
@@ -1594,7 +1610,7 @@ function setFieldRequired(fieldId, isRequired) {
                     body: JSON.stringify(formData)
                 });
 
-                const data = await response.json();
+                const data = await readJsonResponse(response);
                 if (!response.ok || !data.success) {
                     throw new Error(extractErrorMessage(data, 'Submission failed'));
                 }
