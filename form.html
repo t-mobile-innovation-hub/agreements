@@ -665,7 +665,9 @@ label {
                 <p><strong>Type:</strong> <span id="existing-agreement-type"></span></p>
                 <p><strong>Signed:</strong> <span id="existing-agreement-date"></span></p>
                 <p style="margin-top: 20px;">You already have an active agreement. You may proceed directly to the intake form.</p>
-                <a href="https://innovation.t-mobile.com/intake-form" 
+                <a id="existing-intake-link"
+                   href="https://innovation.t-mobile.com/intake-form" 
+                   onclick="this.href = existingIntakeUrl()"
                    class="btn-primary" 
                    style="text-decoration: none; display: inline-block; margin-top: 15px;" 
                    target="_blank">
@@ -809,7 +811,8 @@ label {
                 <p style="margin-top: 20px; color: #666;">You will receive a confirmation email with the executed agreement within 24 hours.</p>
             </div>
 
-            <a href="https://innovation.t-mobile.com/intake-form" 
+            <a id="continue-intake-link"
+               href="https://innovation.t-mobile.com/intake-form" 
                class="btn-primary" 
                style="text-decoration: none; display: inline-block;" 
                target="_blank">
@@ -829,7 +832,7 @@ label {
             API_VERIFY_CODE: 'https://b521d47f96dfe2b2ba9c4aff98857d.0e.environment.api.powerplatform.com:443/powerautomate/automations/direct/workflows/4de912b605bd4cc6b7b1bced384035a2/triggers/manual/paths/invoke?api-version=1&sp=%2Ftriggers%2Fmanual%2Frun&sv=1.0&sig=q8UFQ0XbEcFENNbNpuIf1Ow21NJ-bbrQQp9-xotgtOU',
             API_CHECK_EXISTING: 'https://b521d47f96dfe2b2ba9c4aff98857d.0e.environment.api.powerplatform.com:443/powerautomate/automations/direct/workflows/2203d38cc0cc4760adea10c93c53726c/triggers/manual/paths/invoke?api-version=1&sp=%2Ftriggers%2Fmanual%2Frun&sv=1.0&sig=sxydlXQbZJwHNvJYKlYlf3cQ5ozcOIL_QmJ5pqGM0RQ',
             API_SUBMIT: 'https://b521d47f96dfe2b2ba9c4aff98857d.0e.environment.api.powerplatform.com:443/powerautomate/automations/direct/workflows/e35a7d8e312741b4ad2cc5dadd10778f/triggers/manual/paths/invoke?api-version=1&sp=%2Ftriggers%2Fmanual%2Frun&sv=1.0&sig=YBgIqwSTkIe-AmYaXL-8FE_RRgup4hyXczlNhb66LT8',
-            API_UPLOAD_EXISTING_NDA: 'REPLACE_WITH_EXISTING_AGREEMENT_UPLOAD_FLOW_TRIGGER_URL',
+            API_UPLOAD_EXISTING_NDA: 'https://7eb27a1e3f99e66a8ae45a9d8ca269.15.environment.api.powerplatform.com:443/powerautomate/automations/direct/cu/31/workflows/2e503b413e544a50ace1999c8900f767/triggers/manual/paths/invoke?api-version=1&sp=%2Ftriggers%2Fmanual%2Frun&sv=1.0&sig=pZtmUM5t75AMC007WcwkUH0_VeWQtTFkiqg4rbDdhtU',
             GENERIC_DOMAINS: ['gmail.com', 'yahoo.com', 'hotmail.com', 'outlook.com', 'aol.com', 'icloud.com']
         };
 
@@ -873,6 +876,39 @@ function setFieldRequired(fieldId, isRequired) {
         // Existing-NDA-upload branch state
         let hasExistingNda = false;
         let existingNdaFilePath = null;
+
+        // ---- Hand-off to the intake form -----------------------------------------------------
+        const INTAKE_URL = 'https://innovation.t-mobile.com/intake-form';
+
+        // Builds the intake form address with what we already know, so the visitor does not retype it.
+        // The intake form reads: email, name, title, company, agreementId, agreementType.
+        // Empty values are left out, and each value is capped at 200 characters.
+        function buildIntakeUrl(extra) {
+            const params = new URLSearchParams();
+            const add = (key, value) => {
+                const v = String(value === undefined || value === null ? '' : value).replace(/\s+/g, ' ').trim().slice(0, 200);
+                if (v) params.set(key, v);
+            };
+            add('email', verifiedEmail);
+            add('name', document.getElementById('signatory-name')?.value);
+            add('title', document.getElementById('signatory-title')?.value);
+            add('company', document.getElementById('company-name')?.value);
+            add('agreementId', agreementId);
+            add('agreementType', agreementType);
+            Object.keys(extra || {}).forEach(k => add(k, extra[k]));
+            const query = params.toString();
+            return query ? `${INTAKE_URL}?${query}` : INTAKE_URL;
+        }
+
+        // For the "Existing Agreement Found" box on page 2: use the agreement the visitor already has.
+        function existingIntakeUrl() {
+            const id = (document.getElementById('existing-agreement-id')?.textContent || '').trim();
+            const type = (document.getElementById('existing-agreement-type')?.textContent || '').trim();
+            const extra = {};
+            if (id && id !== 'N/A') extra.agreementId = id;
+            if (type) extra.agreementType = type;
+            return buildIntakeUrl(extra);
+        }
 
         document.addEventListener('DOMContentLoaded', function() {
             window.scrollTo(0, 0);
@@ -1481,7 +1517,6 @@ function setFieldRequired(fieldId, isRequired) {
                 if (data.sessionToken) {
                     sessionStorage.setItem('sessionToken', data.sessionToken);
                     sessionStorage.setItem('sessionExpires', Date.now() + (data.expiresIn * 1000));
-                    console.log('✅ Session token stored:', data.sessionToken);
                 } else {
                     console.warn('⚠️ No session token received from API');
                 }
@@ -1729,7 +1764,11 @@ function setFieldRequired(fieldId, isRequired) {
             currentPage = 5;
             updateProgressIndicator();
             
-            window.open('https://t-innovate.braineet.com/en/g/external/form?braineeTypeUrl=intake-new', '_blank');
+            // Send the visitor to the intake form with their details filled in.
+            const intakeUrl = buildIntakeUrl();
+            const continueLink = document.getElementById('continue-intake-link');
+            if (continueLink) continueLink.href = intakeUrl;
+            window.open(intakeUrl, '_blank');
         }
 
 
